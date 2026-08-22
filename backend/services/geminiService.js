@@ -1,49 +1,47 @@
 const { GoogleGenAI } = require("@google/genai");
 
+const apiKey = process.env.GEMINI_API_KEY;
+
+if (!apiKey) {
+  console.error("ERROR: GEMINI_API_KEY is not configured.");
+}
+
 const ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY
+  apiKey,
 });
 
 const generateSummary = async (text, summaryLength) => {
+  try {
+    // ===============================
+    // Summary Length
+    // ===============================
 
-    try {
+    let lengthInstruction;
 
-        // ===============================
-        // Summary Length
-        // ===============================
-
-        let lengthInstruction = "";
-
-        if (summaryLength === "short") {
-
-            lengthInstruction = `
+    if (summaryLength === "short") {
+      lengthInstruction = `
 Create a very concise summary in approximately
 3-5 sentences.
 `;
-
-        } else if (summaryLength === "long") {
-
-            lengthInstruction = `
+    } else if (summaryLength === "long") {
+      lengthInstruction = `
 Create a detailed summary covering the major
 ideas, important details, findings, conclusions,
 names, dates and significant information.
 `;
-
-        } else {
-
-            lengthInstruction = `
+    } else {
+      lengthInstruction = `
 Create a medium-length summary in approximately
 1-2 paragraphs covering the main ideas and
 important supporting information.
 `;
-        }
+    }
 
+    // ===============================
+    // Prompt
+    // ===============================
 
-        // ===============================
-        // Prompt
-        // ===============================
-
-        const prompt = `
+    const prompt = `
 You are an AI document summarization assistant.
 
 Analyze the document and provide:
@@ -77,17 +75,17 @@ Return ONLY valid JSON.
 Use exactly this structure:
 
 {
-    "summary": "The document summary goes here.",
-    "keyPoints": [
-        "Important point 1",
-        "Important point 2",
-        "Important point 3"
-    ],
-    "improvementSuggestions": [
-        "Improvement suggestion 1",
-        "Improvement suggestion 2",
-        "Improvement suggestion 3"
-    ]
+  "summary": "The document summary goes here.",
+  "keyPoints": [
+    "Important point 1",
+    "Important point 2",
+    "Important point 3"
+  ],
+  "improvementSuggestions": [
+    "Improvement suggestion 1",
+    "Improvement suggestion 2",
+    "Improvement suggestion 3"
+  ]
 }
 
 DOCUMENT:
@@ -95,68 +93,111 @@ DOCUMENT:
 ${text}
 `;
 
+    // ===============================
+    // Gemini API
+    // ===============================
 
-        // ===============================
-        // Gemini API
-        // ===============================
+    console.log("Calling Gemini API...");
+    console.log("Model: gemini-2.5-flash");
 
-        const response =
-            await ai.models.generateContent({
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+    });
 
-                model: "gemini-2.5-flash",
+    // ===============================
+    // Get Response
+    // ===============================
 
-                contents: prompt
-
-            });
-
-
-        // ===============================
-        // Get response
-        // ===============================
-
-        let result =
-            response.text.trim();
-
-
-        // ===============================
-        // Remove Markdown code fences
-        // ===============================
-
-        if (result.startsWith("```")) {
-
-            result = result
-                .replace(/```json/g, "")
-                .replace(/```/g, "")
-                .trim();
-
-        }
-
-
-        // ===============================
-        // Parse JSON
-        // ===============================
-
-        const parsedResult =
-            JSON.parse(result);
-
-
-        return parsedResult;
-
-
-    } catch (error) {
-
-        console.error(
-            "Gemini API error:",
-            error
-        );
-
-        throw new Error(
-            "Failed to generate document analysis."
-        );
+    if (!response) {
+      throw new Error("Gemini returned an empty response.");
     }
+
+    let result = response.text;
+
+    if (!result) {
+      throw new Error("Gemini returned no text.");
+    }
+
+    result = result.trim();
+
+    console.log("Gemini response received.");
+
+    // ===============================
+    // Remove Markdown Code Fences
+    // ===============================
+
+    if (result.startsWith("```")) {
+      result = result
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+    }
+
+    // ===============================
+    // Parse JSON
+    // ===============================
+
+    let parsedResult;
+
+    try {
+      parsedResult = JSON.parse(result);
+    } catch (jsonError) {
+      console.error("Gemini returned invalid JSON.");
+      console.error("Raw Gemini response:");
+      console.error(result);
+
+      throw new Error("Gemini returned invalid JSON.");
+    }
+
+    // ===============================
+    // Validate Response Structure
+    // ===============================
+
+    if (
+      !parsedResult ||
+      typeof parsedResult.summary !== "string" ||
+      !Array.isArray(parsedResult.keyPoints) ||
+      !Array.isArray(parsedResult.improvementSuggestions)
+    ) {
+      throw new Error(
+        "Gemini response does not match the expected format."
+      );
+    }
+
+    return parsedResult;
+  } catch (error) {
+    // ===============================
+    // Detailed Error Logging
+    // ===============================
+
+    console.error("=================================");
+    console.error("GEMINI API ERROR");
+    console.error("=================================");
+
+    console.error("Message:", error.message);
+
+    if (error.status) {
+      console.error("Status:", error.status);
+    }
+
+    if (error.code) {
+      console.error("Code:", error.code);
+    }
+
+    if (error.response) {
+      console.error("Response:", error.response);
+    }
+
+    console.error("Full error:", error);
+
+    throw new Error(
+      `Failed to generate document analysis: ${error.message}`
+    );
+  }
 };
 
-
 module.exports = {
-    generateSummary
+  generateSummary,
 };
