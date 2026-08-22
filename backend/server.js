@@ -1,8 +1,10 @@
 require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
 const path = require("path");
+
 const { extractTextFromPDF } = require("./services/pdfService");
 const { extractTextFromImage } = require("./services/ocrService");
 const { cleanText } = require("./services/textService");
@@ -21,16 +23,18 @@ app.use(express.json());
 // Multer Configuration
 // ===============================
 
-const path = require("path");
+const uploadDirectory = path.join(__dirname, "uploads");
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, "uploads"));
+    cb(null, uploadDirectory);
   },
+
   filename: (req, file, cb) => {
     cb(null, `${Date.now()}-${file.originalname}`);
   },
 });
+
 // ===============================
 // File Validation
 // ===============================
@@ -55,10 +59,10 @@ const fileFilter = (req, file, cb) => {
 // ===============================
 
 const upload = multer({
-  storage: storage,
-  fileFilter: fileFilter,
+  storage,
+  fileFilter,
   limits: {
-    fileSize: 10 * 1024 * 1024, // 10 MB limit
+    fileSize: 10 * 1024 * 1024, // 10 MB
   },
 });
 
@@ -74,7 +78,7 @@ app.get("/", (req, res) => {
 });
 
 // ===============================
-// Document Upload + Processing Pipeline
+// Document Upload + Processing
 // ===============================
 
 app.post("/api/summarize", upload.single("document"), async (req, res) => {
@@ -106,7 +110,7 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
     }
 
     // -------------------------------
-    // Display uploaded file information
+    // Uploaded file information
     // -------------------------------
 
     console.log("File received:");
@@ -116,13 +120,13 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
     console.log("Path:", req.file.path);
 
     // -------------------------------
-    // Variable for extracted text
+    // Extract text
     // -------------------------------
 
     let extractedText = "";
 
     // ===============================
-    // DOCUMENT PROCESSING
+    // PDF
     // ===============================
 
     if (req.file.mimetype === "application/pdf") {
@@ -131,7 +135,13 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
       extractedText = await extractTextFromPDF(req.file.path);
 
       console.log("PDF text extracted successfully.");
-    } else if (
+    }
+
+    // ===============================
+    // IMAGE
+    // ===============================
+
+    else if (
       req.file.mimetype === "image/png" ||
       req.file.mimetype === "image/jpeg" ||
       req.file.mimetype === "image/jpg"
@@ -141,7 +151,13 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
       extractedText = await extractTextFromImage(req.file.path);
 
       console.log("Image text extracted successfully.");
-    } else {
+    }
+
+    // ===============================
+    // Unsupported file
+    // ===============================
+
+    else {
       return res.status(400).json({
         success: false,
         message: "Unsupported document type.",
@@ -149,7 +165,7 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
     }
 
     // ===============================
-    // Check raw extracted text
+    // Check extracted text
     // ===============================
 
     if (!extractedText || !extractedText.trim()) {
@@ -160,10 +176,11 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
     }
 
     // ===============================
-    // Clean Extracted Text
+    // Clean Text
     // ===============================
 
     const cleanedText = cleanText(extractedText);
+
     console.log("Text cleaned successfully.");
     console.log("Original characters:", extractedText.length);
     console.log("Cleaned characters:", cleanedText.length);
@@ -184,7 +201,12 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
     // ===============================
 
     console.log("Sending text to Gemini...");
-    const summary = await generateSummary(cleanedText, summaryLength);
+
+    const summary = await generateSummary(
+      cleanedText,
+      summaryLength
+    );
+
     console.log("Summary generated successfully.");
 
     // ===============================
@@ -198,13 +220,11 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
 
       file: {
         originalName: req.file.originalname,
-
         mimetype: req.file.mimetype,
-
         size: req.file.size,
       },
 
-      summaryLength: summaryLength,
+      summaryLength,
 
       text: cleanedText,
 
@@ -212,7 +232,8 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
 
       keyPoints: summary.keyPoints,
 
-      improvementSuggestions: summary.improvementSuggestions,
+      improvementSuggestions:
+        summary.improvementSuggestions,
     });
   } catch (error) {
     console.error("FULL ERROR:", error);
@@ -231,7 +252,10 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
 app.use((err, req, res, next) => {
   console.error("SERVER ERROR:", err);
 
-  // File size error
+  // -------------------------------
+  // Multer errors
+  // -------------------------------
+
   if (err instanceof multer.MulterError) {
     if (err.code === "LIMIT_FILE_SIZE") {
       return res.status(413).json({
@@ -246,7 +270,10 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Invalid file type
+  // -------------------------------
+  // Other errors
+  // -------------------------------
+
   if (err) {
     return res.status(400).json({
       success: false,
