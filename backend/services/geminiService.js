@@ -2,12 +2,17 @@ const { GoogleGenAI } = require("@google/genai");
 
 const apiKey = process.env.GEMINI_API_KEY;
 
+console.log(
+  "Gemini API key loaded:",
+  apiKey ? `YES (${apiKey.length} characters)` : "NO"
+);
+
 if (!apiKey) {
-  console.error("ERROR: GEMINI_API_KEY is not configured.");
+  throw new Error("GEMINI_API_KEY is missing from environment variables.");
 }
 
 const ai = new GoogleGenAI({
-  apiKey,
+  apiKey: apiKey,
 });
 
 const generateSummary = async (text, summaryLength) => {
