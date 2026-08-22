@@ -137,15 +137,15 @@ export default function App() {
 
       setStageIndex(2);
 
-      const response = await axios.post(
-        "http://localhost:5000/api/summarize",
-        formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        }
-      );
+     const response = await axios.post(
+  `${import.meta.env.VITE_API_URL}/api/summarize`,
+  formData,
+  {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  }
+);
 
       setStageIndex(3);
 
