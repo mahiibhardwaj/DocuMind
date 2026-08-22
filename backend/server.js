@@ -130,28 +130,44 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
     // ===============================
 
     if (req.file.mimetype === "application/pdf") {
-      console.log("Processing PDF...");
+  console.log("Processing PDF...");
 
-      extractedText = await extractTextFromPDF(req.file.path);
+  const filePath = path.join(
+    __dirname,
+    "uploads",
+    req.file.filename
+  );
 
-      console.log("PDF text extracted successfully.");
-    }
+  console.log("Absolute file path:", filePath);
+
+  extractedText = await extractTextFromPDF(filePath);
+
+  console.log("PDF text extracted successfully.");
+}
 
     // ===============================
     // IMAGE
     // ===============================
 
-    else if (
-      req.file.mimetype === "image/png" ||
-      req.file.mimetype === "image/jpeg" ||
-      req.file.mimetype === "image/jpg"
-    ) {
-      console.log("Processing image with OCR...");
+ else if (
+  req.file.mimetype === "image/png" ||
+  req.file.mimetype === "image/jpeg" ||
+  req.file.mimetype === "image/jpg"
+) {
+  console.log("Processing image with OCR...");
 
-      extractedText = await extractTextFromImage(req.file.path);
+  const filePath = path.join(
+    __dirname,
+    "uploads",
+    req.file.filename
+  );
 
-      console.log("Image text extracted successfully.");
-    }
+  console.log("Absolute file path:", filePath);
+
+  extractedText = await extractTextFromImage(filePath);
+
+  console.log("Image text extracted successfully.");
+}
 
     // ===============================
     // Unsupported file
