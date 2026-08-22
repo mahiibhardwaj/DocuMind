@@ -3,6 +3,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
+const fs = require("fs");
 const path = require("path");
 
 const { extractTextFromPDF } = require("./services/pdfService");
@@ -20,10 +21,20 @@ app.use(cors());
 app.use(express.json());
 
 // ===============================
-// Multer Configuration
+// Upload Directory
 // ===============================
 
 const uploadDirectory = path.join(__dirname, "uploads");
+
+if (!fs.existsSync(uploadDirectory)) {
+  fs.mkdirSync(uploadDirectory, { recursive: true });
+}
+
+console.log("Upload directory:", uploadDirectory);
+
+// ===============================
+// Multer Configuration
+// ===============================
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -62,7 +73,7 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 10 * 1024 * 1024, // 10 MB
+    fileSize: 10 * 1024 * 1024,
   },
 });
 
@@ -84,13 +95,45 @@ app.get("/", (req, res) => {
 app.post("/api/summarize", upload.single("document"), async (req, res) => {
   try {
     // -------------------------------
-    // Check whether file was uploaded
+    // Check uploaded file
     // -------------------------------
 
     if (!req.file) {
       return res.status(400).json({
         success: false,
         message: "Please upload a document.",
+      });
+    }
+
+    // -------------------------------
+    // Verify uploaded file
+    // -------------------------------
+
+    console.log("=================================");
+    console.log("FILE RECEIVED");
+    console.log("=================================");
+
+    console.log("Original name:", req.file.originalname);
+    console.log("MIME type:", req.file.mimetype);
+    console.log("Size:", req.file.size);
+    console.log("Multer path:", req.file.path);
+    console.log("Filename:", req.file.filename);
+
+    const filePath = path.join(
+      uploadDirectory,
+      req.file.filename
+    );
+
+    console.log("Absolute file path:", filePath);
+
+    const fileExists = fs.existsSync(filePath);
+
+    console.log("File exists:", fileExists);
+
+    if (!fileExists) {
+      return res.status(500).json({
+        success: false,
+        message: "Uploaded file could not be found on the server.",
       });
     }
 
@@ -109,69 +152,43 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
       });
     }
 
-    // -------------------------------
-    // Uploaded file information
-    // -------------------------------
-
-    console.log("File received:");
-    console.log("Name:", req.file.originalname);
-    console.log("Type:", req.file.mimetype);
-    console.log("Size:", req.file.size);
-    console.log("Path:", req.file.path);
-
-    // -------------------------------
-    // Extract text
-    // -------------------------------
+    // ===============================
+    // DOCUMENT PROCESSING
+    // ===============================
 
     let extractedText = "";
 
-    // ===============================
+    // -------------------------------
     // PDF
-    // ===============================
+    // -------------------------------
 
     if (req.file.mimetype === "application/pdf") {
-  console.log("Processing PDF...");
+      console.log("Processing PDF...");
 
-  const filePath = path.join(
-    __dirname,
-    "uploads",
-    req.file.filename
-  );
+      extractedText = await extractTextFromPDF(filePath);
 
-  console.log("Absolute file path:", filePath);
+      console.log("PDF text extracted successfully.");
+    }
 
-  extractedText = await extractTextFromPDF(filePath);
+    // -------------------------------
+    // Images
+    // -------------------------------
 
-  console.log("PDF text extracted successfully.");
-}
+    else if (
+      req.file.mimetype === "image/png" ||
+      req.file.mimetype === "image/jpeg" ||
+      req.file.mimetype === "image/jpg"
+    ) {
+      console.log("Processing image with OCR...");
 
-    // ===============================
-    // IMAGE
-    // ===============================
+      extractedText = await extractTextFromImage(filePath);
 
- else if (
-  req.file.mimetype === "image/png" ||
-  req.file.mimetype === "image/jpeg" ||
-  req.file.mimetype === "image/jpg"
-) {
-  console.log("Processing image with OCR...");
+      console.log("Image text extracted successfully.");
+    }
 
-  const filePath = path.join(
-    __dirname,
-    "uploads",
-    req.file.filename
-  );
-
-  console.log("Absolute file path:", filePath);
-
-  extractedText = await extractTextFromImage(filePath);
-
-  console.log("Image text extracted successfully.");
-}
-
-    // ===============================
-    // Unsupported file
-    // ===============================
+    // -------------------------------
+    // Unsupported type
+    // -------------------------------
 
     else {
       return res.status(400).json({
@@ -202,7 +219,7 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
     console.log("Cleaned characters:", cleanedText.length);
 
     // ===============================
-    // Check cleaned text length
+    // Check text length
     // ===============================
 
     if (cleanedText.length < 20) {
@@ -252,7 +269,10 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
         summary.improvementSuggestions,
     });
   } catch (error) {
-    console.error("FULL ERROR:", error);
+    console.error("=================================");
+    console.error("FULL ERROR");
+    console.error("=================================");
+    console.error(error);
 
     return res.status(500).json({
       success: false,
@@ -262,7 +282,7 @@ app.post("/api/summarize", upload.single("document"), async (req, res) => {
 });
 
 // ===============================
-// Multer / General Error Handler
+// Error Handler
 // ===============================
 
 app.use((err, req, res, next) => {
